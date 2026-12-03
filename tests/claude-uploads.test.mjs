@@ -92,6 +92,19 @@ test('Claude waits for every finalized document and loaded image, no busy state,
   assert.equal(await pending, true);
 });
 
+test('Claude accepts a document whose card link names it in text instead of a title', async context => {
+  const fixture = createFixture(context);
+  const files = [{ name: 'notes.txt' }];
+  await fixture.adapter.attachFiles(files);
+  const tile = fixture.addTile('notes.txt');
+  const link = tile.querySelector('link');
+  link.getAttribute = () => null;
+  link.textContent = ' notes.txt ';
+  const pending = fixture.adapter.waitForUploadsComplete({ files, pollMs: 5, timeoutMs: 50 });
+  await fixture.tick(5);
+  assert.equal(await pending, true);
+});
+
 for (const state of ['missing', 'partial', 'invalid-placeholder', 'unfinalized-blob', 'data-image', 'broken-image', 'hidden', 'missing-remove', 'wrong-name']) {
   test(`Claude rejects ${state} attachments`, async context => {
     const fixture = createFixture(context);

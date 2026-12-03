@@ -162,7 +162,8 @@ class ClaudeAdapter extends Adapter {
           continue;
         }
         const kind = tile.getAttribute('data-cds');
-        const hasDocument = kind === 'MessageAttachmentsFile' && link.getAttribute('title') === name;
+        // The card link carried the name in `title` until the 2026 redesign moved it into the link's own screen-reader text
+        const hasDocument = kind === 'MessageAttachmentsFile' && (link.getAttribute('title') === name || link.textContent?.trim() === name);
         const hasImage = kind === 'MessageAttachmentsImage' && Array.from(link.querySelectorAll<HTMLImageElement>('img')).some(image => image.getClientRects().length > 0 && image.complete && image.naturalWidth > 0 && image.naturalHeight > 0 && (image.currentSrc || image.src).startsWith('blob:'));
         if (!hasDocument && !hasImage) {
           continue;
