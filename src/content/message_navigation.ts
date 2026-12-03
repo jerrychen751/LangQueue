@@ -30,6 +30,22 @@ function findScroller(element: Element): Element {
 }
 
 let jumpCount = 0;
+// Where the last smooth scroll is heading, so a key pressed before it arrives counts from there and not from a point partway
+let heading: { scroller: Element; top: number; at: number } | null = null;
+
+function scrollSmoothly(scroller: Element, top: number) {
+  const target = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight));
+  const next = { scroller, top: target, at: Date.now() };
+  heading = next;
+  // The scroll also ends early when the user scrolls by hand, and the chat is then wherever they left it
+  scroller.addEventListener('scrollend', () => {
+    if (heading === next) {
+      heading = null;
+    }
+  }, { once: true });
+  scroller.scrollTo({ top: target, behavior: 'smooth' });
+}
+
 let lastJump: Promise<void> = Promise.resolve();
 
 /** Resolves when the latest jump has stopped scrolling. */
@@ -47,7 +63,8 @@ export function jumpToMessage(adapter: Adapter, direction: 'previous' | 'next'):
   const scroller = findScroller(first);
   const isPage = scroller === document.scrollingElement || scroller === document.documentElement;
   const line = (isPage ? 0 : scroller.getBoundingClientRect().top) + TOP_GAP;
-  const start = scroller.scrollTop;
+  const underway = heading && heading.scroller === scroller && Date.now() - heading.at < 1000 && Math.abs(scroller.scrollTop - heading.top) > 2;
+  const start = underway ? heading!.top : scroller.scrollTop;
   // Offsets are measured from where the jump began, so a message that scrolls past the line while the search pages onward still counts
   function findTarget() {
     const messages = adapter.getMessageElements().filter(isVisible);
@@ -58,10 +75,11 @@ export function jumpToMessage(adapter: Adapter, direction: 'previous' | 'next'):
   const end = () => (direction === 'next' ? scroller.scrollHeight : 0);
   const found = findTarget();
   if (found.top !== null) {
-    scroller.scrollTo({ top: found.top, behavior: 'instant' });
+    scrollSmoothly(scroller, found.top);
     return true;
   }
-  // ChatGPT only keeps the messages near the screen in the page, so the search moves one screen at a time until the next one appears. A page that shows every message goes straight to the end of the chat
+  heading = null;
+  // ChatGPT only keeps the messages near the screen in the page, so the search steps one screen at a time, without animation, until the next one appears. A page that shows every message goes straight to the end of the chat
   lastJump = (async () => {
     let known = found.messages;
     for (let step = 0; step < 40 && jump === jumpCount; step++) {
@@ -73,12 +91,12 @@ export function jumpToMessage(adapter: Adapter, direction: 'previous' | 'next'):
       }
       const next = findTarget();
       if (next.top !== null) {
-        scroller.scrollTo({ top: next.top, behavior: 'instant' });
+        scrollSmoothly(scroller, next.top);
         return;
       }
       const sameMessages = next.messages.length === known.length && next.messages.every((message, index) => message === known[index]);
       if (sameMessages || scroller.scrollTop === before) {
-        scroller.scrollTo({ top: end(), behavior: 'instant' });
+        scrollSmoothly(scroller, end());
         return;
       }
       known = next.messages;

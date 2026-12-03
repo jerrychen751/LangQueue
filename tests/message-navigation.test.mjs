@@ -54,11 +54,16 @@ function createChat(tops, scrollTop) {
   const scroller = {
     parentElement: null,
     scrollTop,
-    scrollHeight: 5000,
+    scrollHeight: 5800,
     clientHeight: 800,
+    animating: false,
     scrolls: [],
     getBoundingClientRect: () => ({ top: 0 }),
-    scrollTo(options) { this.scrolls.push(options); this.scrollTop = options.top; },
+    ended: [],
+    addEventListener(_name, listener) { this.ended.push(listener); },
+    endScroll() { for (const listener of this.ended.splice(0)) { listener(); } },
+    // A smooth scroll that is still animating has not moved the chat yet
+    scrollTo(options) { this.scrolls.push(options); if (!(this.animating && options.behavior === 'smooth')) { this.scrollTop = options.top; } },
   };
   const messages = tops.map(top => ({ offsetParent: {}, parentElement: scroller, getBoundingClientRect: () => ({ top: top - scroller.scrollTop }) }));
   globalThis.document = { body: {}, documentElement: {}, scrollingElement: {} };
@@ -69,11 +74,41 @@ function createChat(tops, scrollTop) {
 test('a jump puts the chosen message just below the top of the chat', () => {
   const { scroller, adapter } = createChat([100, 600, 1500, 2600], 528);
   assert.equal(jumpToMessage(adapter, 'next'), true);
-  assert.deepEqual(scroller.scrolls, [{ top: 1428, behavior: 'instant' }]);
+  assert.deepEqual(scroller.scrolls, [{ top: 1428, behavior: 'smooth' }]);
   assert.equal(jumpToMessage(adapter, 'next'), true);
   assert.equal(scroller.scrollTop, 2528);
   assert.equal(jumpToMessage(adapter, 'previous'), true);
   assert.equal(scroller.scrollTop, 1428);
+});
+
+test('keys pressed during a smooth scroll count from where it is heading', () => {
+  const { scroller, adapter } = createChat([100, 600, 1500, 2600], 528);
+  scroller.animating = true;
+  jumpToMessage(adapter, 'next');
+  jumpToMessage(adapter, 'next');
+  assert.deepEqual(scroller.scrolls.map(scroll => scroll.top), [1428, 2528]);
+  jumpToMessage(adapter, 'previous');
+  assert.equal(scroller.scrolls.at(-1).top, 1428);
+  assert.equal(scroller.scrollTop, 528);
+});
+
+test('a scroll that ended is forgotten, so a chat the user moved by hand is measured where it is', () => {
+  const { scroller, adapter } = createChat([100, 600, 1500, 2600], 528);
+  scroller.animating = true;
+  jumpToMessage(adapter, 'next');
+  scroller.endScroll();
+  scroller.scrollTop = 28;
+  jumpToMessage(adapter, 'next');
+  assert.equal(scroller.scrolls.at(-1).top, 528);
+});
+
+test('a jump never asks for a position past the end of the chat', () => {
+  const { scroller, adapter } = createChat([100, 4900], 28);
+  jumpToMessage(adapter, 'next');
+  assert.equal(scroller.scrollTop, 4828);
+  const short = createChat([100, 5500], 28);
+  jumpToMessage(short.adapter, 'next');
+  assert.equal(short.scroller.scrollTop, 5000);
 });
 
 test('a jump past the last message goes to the end of the chat and one before the first goes to its start', async context => {
@@ -83,6 +118,7 @@ test('a jump past the last message goes to the end of the chat and one before th
   context.mock.timers.tick(60);
   await whenJumpSettles();
   assert.equal(scroller.scrollTop, 5000);
+  scroller.endScroll();
   scroller.scrollTop = 28;
   jumpToMessage(adapter, 'previous');
   context.mock.timers.tick(60);
