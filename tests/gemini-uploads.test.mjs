@@ -120,6 +120,17 @@ test('Gemini counts duplicate new filenames beyond existing previews', async con
   assert.equal(await pending, true);
 });
 
+test('Gemini accepts a repeated upload under the name Gemini gives it', async context => {
+  const fixture = createFixture(context);
+  fixture.addPreview('test.txt');
+  const files = [new File(['a'], 'test.txt')];
+  await fixture.adapter.attachFiles(files);
+  const pending = fixture.adapter.waitForUploadsComplete({ files, timeoutMs: 50, pollMs: 5 });
+  fixture.addPreview('test (1).txt');
+  context.mock.timers.tick(6);
+  assert.equal(await pending, true);
+});
+
 test('Gemini rejects provider error even with named previews and enabled send', async context => {
   const fixture = createFixture(context);
   const files = [new File(['test'], 'test.txt')];

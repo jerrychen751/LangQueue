@@ -8,6 +8,13 @@ import {
   setFilesOnInput,
 } from './page_dom';
 
+// Gemini renames a repeated upload in one draft from `notes.txt` to `notes (1).txt`
+function removeDuplicateSuffix(name: string) {
+  return name.replace(/ \(\d+\)(?=\.[^.]*$|$)/, '');
+}
+
+const UPLOADER_SELECTOR = 'images-files-uploader > input.hidden-file-input[type="file"]';
+
 class GeminiAdapter extends Adapter {
   id = 'gemini' as const;
   private uploadAttempt: { composer: HTMLTextAreaElement; area: Element; href: string; files: File[]; counts: Map<string, number> } | null = null;
@@ -100,6 +107,14 @@ class GeminiAdapter extends Adapter {
     if (localScope?.querySelectorAll('input[type="file"]').length) {
       return failure;
     }
+    // Since the 2026 redesign the uploader sits in the input area, outside the menu, and stays there once the menu has opened
+    const kept = area.querySelectorAll(UPLOADER_SELECTOR);
+    if (kept.length > 1) {
+      return failure;
+    }
+    if (kept.length === 1) {
+      return isFileInputEnabled(kept[0]) ? this.assignUploadFiles(kept[0], files, composer, area) : failure;
+    }
     const buttons = area.querySelectorAll('button[aria-label="Upload & tools"][aria-haspopup="menu"]');
     if (buttons.length !== 1 || !isButtonEnabledAndVisible(buttons[0])) {
       return failure;
@@ -133,15 +148,27 @@ class GeminiAdapter extends Adapter {
         return failure;
       }
       if (outer.length === 1 && nested.length === 1) {
-        if (!outer[0].contains(nested[0]) || button.getAttribute('aria-expanded') !== 'true') {
+        // The uploader list was inside the menu before the redesign and is inside the input area after it
+        if (!(outer[0].contains(nested[0]) || area.contains(nested[0])) || button.getAttribute('aria-expanded') !== 'true') {
           return failure;
         }
-        const uploaders = nested[0].querySelectorAll('images-files-uploader > input.hidden-file-input[type="file"]');
+        const uploaders = nested[0].querySelectorAll(UPLOADER_SELECTOR);
         if (uploaders.length > 1) {
           return failure;
         }
         if (uploaders.length === 1) {
-          return isFileInputEnabled(uploaders[0]) ? this.assignUploadFiles(uploaders[0], files, composer, area) : failure;
+          if (!isFileInputEnabled(uploaders[0])) {
+            return failure;
+          }
+          const result = this.assignUploadFiles(uploaders[0], files, composer, area);
+          // The redesigned menu is a separate overlay, so it can stay open over the chat after the files are set
+          if (openedMenu && area.contains(nested[0])) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            if (button.isConnected && button.getAttribute('aria-expanded') === 'true') {
+              button.click();
+            }
+          }
+          return result;
         }
       }
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -158,7 +185,7 @@ class GeminiAdapter extends Adapter {
     }
     const counts = new Map<string, number>();
     for (const preview of area.querySelectorAll('uploader-file-preview')) {
-      const name = this.getUploadFilename(preview);
+      const name = removeDuplicateSuffix(this.getUploadFilename(preview) || '');
       if (!name) {
         return { ok: false, error: 'A file in the chat box is still uploading. Wait for it or remove it, then try again.' };
       }
@@ -186,7 +213,8 @@ class GeminiAdapter extends Adapter {
     }
     const expected = new Map(attempt.counts);
     for (const file of files) {
-      expected.set(file.name, (expected.get(file.name) || 0) + 1);
+      const name = removeDuplicateSuffix(file.name);
+      expected.set(name, (expected.get(name) || 0) + 1);
     }
     const started = Date.now();
     while (Date.now() - started < (options?.timeoutMs ?? 60000)) {
@@ -206,18 +234,18 @@ class GeminiAdapter extends Adapter {
         if (!isVisible(preview)) {
           continue;
         }
-        const name = this.getUploadFilename(preview);
+        const name = removeDuplicateSuffix(this.getUploadFilename(preview) || '');
         if (!name) {
           continue;
         }
         const hasDocument = Array.from(preview.querySelectorAll('gem-attachment .gem-attachment-text')).some(isVisible) && Array.from(preview.querySelectorAll('gem-attachment .gem-attachment-extension-label')).some(isVisible);
-        const hasImage = Array.from(preview.querySelectorAll<HTMLImageElement>('gem-media-attachment img.gem-attachment-style-img[alt="attachment"]')).some(image => isVisible(image) && image.complete && image.naturalWidth > 0 && image.naturalHeight > 0);
+        const hasImage = Array.from(preview.querySelectorAll<HTMLImageElement>('gem-media-attachment img.gem-attachment-style-img')).some(image => isVisible(image) && image.complete && image.naturalWidth > 0 && image.naturalHeight > 0);
         if (hasDocument || hasImage) {
           accepted.set(name, (accepted.get(name) || 0) + 1);
         }
       }
       const busy = Array.from(attempt.area.querySelectorAll('[aria-busy="true"], [aria-label*="Uploading" i], [class*="upload" i][class*="progress" i], [role="progressbar"], .gem-attachment-loading, mat-spinner, mat-progress-spinner')).some(isVisible);
-      if (files.every(file => (accepted.get(file.name) || 0) >= expected.get(file.name)!) && !busy && this.getSendButton(attempt.composer)) {
+      if (files.every(file => (accepted.get(removeDuplicateSuffix(file.name)) || 0) >= expected.get(removeDuplicateSuffix(file.name))!) && !busy && this.getSendButton(attempt.composer)) {
         this.uploadAttempt = null;
         return true;
       }

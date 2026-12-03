@@ -26,11 +26,17 @@ function createFixture() {
     items = { add: file => this.files.push(file) };
   };
   globalThis.location = { href: 'https://gemini.google.com/app/test' };
-  const fixture = { local: [], menus: [], uploaders: [new FileInput()], files: [new File(['hello'], 'test.txt')] };
+  // `kept` holds the uploaders the redesigned input area keeps outside the menu, and `nestedInArea` puts the uploader list there
+  const fixture = { local: [], menus: [], kept: [], nestedInArea: false, uploaders: [new FileInput()], files: [new File(['hello'], 'test.txt')] };
   const button = new Button();
   const nested = { offsetParent: {}, getAttribute: () => 'Upload file options', querySelectorAll: () => fixture.uploaders };
   const outer = { offsetParent: {}, getAttribute: () => 'Menu options', contains: node => node === nested };
-  const area = { localName: 'input-area-v2', isConnected: true, querySelectorAll: selector => selector === 'uploader-file-preview' ? [] : [button] };
+  const area = {
+    localName: 'input-area-v2',
+    isConnected: true,
+    contains: node => fixture.nestedInArea && node === nested,
+    querySelectorAll: selector => selector === 'uploader-file-preview' ? [] : selector.startsWith('images-files-uploader') ? fixture.kept : [button],
+  };
   const scope = { querySelectorAll: () => fixture.local };
   const composer = { isConnected: true, parentElement: scope, closest: selector => selector === 'input-area-v2' ? area : null };
   button.onClick = () => { fixture.menus = [outer, nested]; };
@@ -131,4 +137,34 @@ test('Gemini waits for the exact nested uploader and ignores an external generic
   assert.equal((await pending).ok, true);
   assert.deepEqual(inputs[0].files, fixture.files);
   assert.equal(external.files.length, 0);
+});
+
+test('Gemini uses the uploader the redesigned input area keeps, without opening the menu', async () => {
+  const fixture = createFixture();
+  fixture.kept = [new FileInput()];
+  assert.equal((await fixture.adapter.attachFiles(fixture.files)).ok, true);
+  assert.equal(fixture.button.clicks, 0);
+  assert.deepEqual(fixture.kept[0].files, fixture.files);
+});
+
+test('Gemini rejects more than one kept uploader without assigning files', async () => {
+  const fixture = createFixture();
+  fixture.kept = [new FileInput(), new FileInput()];
+  assert.equal((await fixture.adapter.attachFiles(fixture.files)).ok, false);
+  assert.equal(fixture.button.clicks, 0);
+  assert.equal(fixture.kept.reduce((count, input) => count + input.files.length, 0), 0);
+});
+
+test('Gemini assigns an uploader list that sits in the input area and closes the menu it opened', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const fixture = createFixture();
+  fixture.nestedInArea = true;
+  fixture.outer.contains = () => false;
+  const pending = fixture.adapter.attachFiles(fixture.files);
+  await Promise.resolve();
+  context.mock.timers.tick(101);
+  assert.equal((await pending).ok, true);
+  assert.deepEqual(fixture.uploaders[0].files, fixture.files);
+  assert.equal(fixture.button.clicks, 2);
+  assert.equal(fixture.button.expanded, 'false');
 });
