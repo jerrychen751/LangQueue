@@ -12,6 +12,8 @@ import { createExecutionCoordinator, getConversationHref, isConversationReady } 
 import { createQueuePanel } from './execution/status_panel';
 import { createChainExecutor } from './execution/chain_executor';
 import { applyTweaks } from './page_tweaks';
+import { jumpToMessage } from './message_navigation';
+import { getDefaultMessageShortcuts, isMacPlatform, matchesCombo } from '../library/key_combo';
 import { createPrompt, deletePrompt, getSettings, logUsage, searchPrompts, searchChains, updatePrompt } from './library_requests';
 
 type InputElement = HTMLTextAreaElement | HTMLElement;
@@ -31,6 +33,7 @@ export function initController(adapter: Adapter) {
   let pendingSearchToken = 0;
   let readySent = false;
   let conversationHref = getConversationHref();
+  const messageShortcuts = getDefaultMessageShortcuts(isMacPlatform(globalThis.navigator?.platform ?? ''));
 
   const promptEditor = createPromptEditor({
     onSave: async (draft) => {
@@ -236,6 +239,18 @@ export function initController(adapter: Adapter) {
     return null;
   }
 
+  function isEditingText(event: Event): boolean {
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      return target.value !== '';
+    }
+    if (target instanceof HTMLSelectElement) {
+      return true;
+    }
+    const editable = target instanceof HTMLElement ? target.closest<HTMLElement>('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]') : null;
+    return Boolean(editable && getInputText(editable).trim());
+  }
+
   function handleKeydown(event: KeyboardEvent) {
     if (!event.isTrusted) {
       return;
@@ -269,6 +284,17 @@ export function initController(adapter: Adapter) {
       }
       if (event.key === 'Enter') {
         shortcutSuggestions.hide();
+      }
+    }
+
+    if (!event.isComposing && event.keyCode !== 229 && !event.repeat) {
+      const direction = matchesCombo(event, settings.shortcuts?.previousMessage ?? messageShortcuts.previousMessage) ? 'previous'
+        : matchesCombo(event, settings.shortcuts?.nextMessage ?? messageShortcuts.nextMessage) ? 'next' : null;
+      // The same keys move the caret in a text box, so they stay with any box that holds text
+      if (direction && !isEditingText(event) && jumpToMessage(adapter, direction)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
       }
     }
 

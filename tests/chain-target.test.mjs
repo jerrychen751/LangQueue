@@ -23,6 +23,8 @@ function createReceiver() {
     './execution/step_execution': { getConversationHref: () => 'https://chatgpt.com/c/current', isConversationReady: () => true, createExecutionCoordinator: () => ({ isBusy: () => false }) },
     './library_requests': { getSettings: async () => ({}) },
     './page_tweaks': { applyTweaks() {} },
+    './message_navigation': { jumpToMessage: () => false },
+    '../library/key_combo': { getDefaultMessageShortcuts: () => ({}), isMacPlatform: () => true, matchesCombo: () => false },
     '../messaging/requests': requests,
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(resolve('src/content/controller.ts'), 'utf8'), {

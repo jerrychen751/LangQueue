@@ -61,6 +61,10 @@ class ClaudeAdapter extends Adapter {
     return false;
   }
 
+  getMessageElements(): Element[] {
+    return Array.from(document.querySelectorAll('[data-testid="user-message"], [data-testid="assistant-message"]'));
+  }
+
   getSendButton(input?: HTMLTextAreaElement | null): HTMLButtonElement | null {
     const target = input || this.getInputElement();
     if (!target) {

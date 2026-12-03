@@ -5,6 +5,9 @@ import { callBackground } from '../messaging/requests';
 import { getSettings, exportLibrary, importLibrary } from '../library/storage';
 import { useToast } from '../components/useToast';
 import { downloadJson } from './downloadJson';
+import { comboFromEvent, formatCombo, getDefaultMessageShortcuts, isMacPlatform } from '../library/key_combo';
+
+type MessageShortcut = 'previousMessage' | 'nextMessage';
 
 type SettingsProps = {
   onBack: () => void;
@@ -28,6 +31,8 @@ export default function Settings({ onBack }: SettingsProps) {
   const saveGeneration = useRef(0);
   const lastSave = useRef<Promise<boolean>>(Promise.resolve(true));
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [recording, setRecording] = useState<MessageShortcut | null>(null);
+  const isMac = isMacPlatform(navigator.platform);
 
   const loadSettings = useCallback(async () => {
     const generation = ++loadGeneration.current;
@@ -39,8 +44,8 @@ export default function Settings({ onBack }: SettingsProps) {
         return;
       }
       // Prefill shortcut defaults by platform if not already set
-      const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
       const defaults = {
+        ...getDefaultMessageShortcuts(isMac),
         openLibrary: isMac ? 'Command+Shift+P' : 'Ctrl+Shift+P',
         focusSearch: isMac ? 'Command+Shift+O' : 'Ctrl+Shift+O',
         createPrompt: isMac ? 'Command+Shift+L' : 'Ctrl+Shift+L',
@@ -53,6 +58,8 @@ export default function Settings({ onBack }: SettingsProps) {
           openLibrary: existing.shortcuts?.openLibrary ?? defaults.openLibrary,
           focusSearch: existing.shortcuts?.focusSearch ?? defaults.focusSearch,
           createPrompt: existing.shortcuts?.createPrompt ?? defaults.createPrompt,
+          previousMessage: existing.shortcuts?.previousMessage ?? defaults.previousMessage,
+          nextMessage: existing.shortcuts?.nextMessage ?? defaults.nextMessage,
         },
       };
       settingsRef.current = merged;
@@ -68,7 +75,7 @@ export default function Settings({ onBack }: SettingsProps) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [isMac]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -131,6 +138,33 @@ export default function Settings({ onBack }: SettingsProps) {
         onBack();
       }
       return;
+    }
+  }
+
+  function setMessageShortcut(name: MessageShortcut, combo: string) {
+    setRecording(null);
+    updateSettings((prev) => ({ ...prev, shortcuts: { ...prev.shortcuts, [name]: combo } }));
+  }
+
+  // Escape leaves the shortcut as it was, Backspace or Delete turns it off, and any other key with a modifier becomes the shortcut
+  function handleShortcutKeyDown(name: MessageShortcut, event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (recording !== name || event.key === 'Tab') {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      setRecording(null);
+      return;
+    }
+    const hasModifier = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+    if (!hasModifier && (event.key === 'Backspace' || event.key === 'Delete')) {
+      setMessageShortcut(name, '');
+      return;
+    }
+    const combo = comboFromEvent(event);
+    if (combo) {
+      setMessageShortcut(name, combo);
     }
   }
 
@@ -259,6 +293,35 @@ export default function Settings({ onBack }: SettingsProps) {
                   <span className="absolute left-1 h-4 w-4 rounded-[2px] border border-[#c7d0d3] bg-white shadow-sm transition-transform peer-checked:translate-x-4" />
                 </span>
               </label>
+            </div>
+          </section>
+
+          <section className="settings-panel">
+            <div className="settings-heading">Jump between messages</div>
+            <div className="divide-y divide-[#d9dfe1]">
+              {([['previousMessage', 'Previous prompt or response'], ['nextMessage', 'Next prompt or response']] as const).map(([name, label]) => (
+                <div key={name} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="font-medium">{label}</div>
+                  <button
+                    className="compact-button min-w-[5.5rem] whitespace-nowrap"
+                    aria-label={`${label} shortcut`}
+                    onClick={() => setRecording(recording === name ? null : name)}
+                    onKeyDown={(event) => handleShortcutKeyDown(name, event)}
+                    onBlur={() => setRecording((current) => (current === name ? null : current))}
+                  >
+                    {recording === name ? 'Press keys…' : formatCombo(settings.shortcuts?.[name], isMac)}
+                  </button>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-3 px-4 py-2 text-[11px] text-[#6f7c82]">
+                <span>Click a shortcut, then press the new keys. Backspace turns it off.</span>
+                <button
+                  className="compact-button whitespace-nowrap"
+                  onClick={() => { setRecording(null); updateSettings((prev) => ({ ...prev, shortcuts: { ...prev.shortcuts, ...getDefaultMessageShortcuts(isMac) } })); }}
+                >
+                  Reset
+                </button>
+              </div>
             </div>
           </section>
 

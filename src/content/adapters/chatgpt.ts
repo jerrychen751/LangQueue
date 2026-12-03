@@ -89,6 +89,11 @@ class ChatGPTAdapter extends Adapter {
     return false;
   }
 
+  getMessageElements(): Element[] {
+    // Each message opens with a screen-reader heading that names who wrote it; older pages marked the message itself
+    return Array.from(document.querySelectorAll('[data-conversation-role="user"], [data-conversation-role="assistant"], [data-message-author-role="user"], [data-message-author-role="assistant"]'));
+  }
+
   getSendButton(input?: HTMLTextAreaElement | null): HTMLButtonElement | null {
     const target = input || this.getInputElement();
     if (!target) {

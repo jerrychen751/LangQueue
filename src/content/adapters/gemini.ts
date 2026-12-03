@@ -62,6 +62,10 @@ class GeminiAdapter extends Adapter {
     return false;
   }
 
+  getMessageElements(): Element[] {
+    return Array.from(document.querySelectorAll('user-query, model-response'));
+  }
+
   getSendButton(input?: HTMLTextAreaElement | null): HTMLButtonElement | null {
     const target = input || this.getInputElement();
     if (!target) {

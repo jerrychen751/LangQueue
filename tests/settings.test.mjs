@@ -105,6 +105,11 @@ function createSettings() {
       if (path === '../library/storage') {
         return { getSettings: () => new Promise((resolve, reject) => loads.push({ resolve, reject })) };
       }
+      if (path === '../library/key_combo') {
+        const keyCombo = {};
+        vm.runInNewContext(compileSource('src/library/key_combo.ts'), { exports: keyCombo });
+        return keyCombo;
+      }
       if (path === '../components/useToast') {
         return { useToast: () => ({ showToast() {} }) };
       }
@@ -270,4 +275,37 @@ test('Back continues waiting when another change is dispatched while the first s
   await back;
   assert.equal(app.getBackCount(), 1);
   assert.equal(app.getPersisted().multimodalEnabled, true);
+});
+
+test('a message shortcut is recorded from the next key press, cleared with Backspace, and reset to its default', async () => {
+  const app = createSettings();
+  app.render();
+  app.loads[0].resolve({});
+  await app.settle();
+  app.release();
+  const shortcut = () => app.find(app.render(), (node) => node.props?.['aria-label'] === 'Next prompt or response shortcut');
+  const press = (values) => shortcut().props.onKeyDown({ key: '', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault() {}, stopPropagation() {}, ...values });
+  assert.equal(shortcut().props.children, '⌘ ↓');
+  press({ key: 'j', altKey: true });
+  assert.equal(app.messages.length, 0);
+  shortcut().props.onClick();
+  assert.equal(shortcut().props.children, 'Press keys…');
+  press({ key: 'Alt', altKey: true });
+  assert.equal(shortcut().props.children, 'Press keys…');
+  press({ key: 'j', altKey: true });
+  assert.equal(shortcut().props.children, '⌥ J');
+  await app.settle();
+  assert.equal(app.getPersisted().shortcuts.nextMessage, 'Alt+J');
+  assert.equal(app.getPersisted().shortcuts.previousMessage, 'Meta+ArrowUp');
+  shortcut().props.onClick();
+  press({ key: 'Escape' });
+  assert.equal(shortcut().props.children, '⌥ J');
+  shortcut().props.onClick();
+  press({ key: 'Backspace' });
+  assert.equal(shortcut().props.children, 'Off');
+  await app.settle();
+  assert.equal(app.getPersisted().shortcuts.nextMessage, '');
+  app.find(app.render(), (node) => node.type === 'button' && node.props.children === 'Reset').props.onClick();
+  await app.settle();
+  assert.equal(app.getPersisted().shortcuts.nextMessage, 'Meta+ArrowDown');
 });

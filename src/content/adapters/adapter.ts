@@ -13,6 +13,9 @@ export abstract class Adapter {
   /** Check whether the model is currently generating an output */
   abstract isGenerating(): boolean
 
+  /** Every prompt and response in the open chat, in page order */
+  abstract getMessageElements(): Element[]
+
   abstract getSendButton(input?: HTMLTextAreaElement | null): HTMLButtonElement | null
 
   /** Automate the action of clicking send button for a prompt input. */

@@ -1,0 +1,88 @@
+import type { Adapter } from './adapters/adapter';
+import { isVisible } from './adapters/page_dom';
+
+// Space kept above a message so a site's top bar does not cover its first line
+const TOP_GAP = 72;
+// A message this close to the reading line counts as the one on screen, since scrolling rarely lands on a whole pixel
+const TOLERANCE = 8;
+
+/** Picks the index of the message to jump to from each message's distance below the reading line, in page order. */
+export function pickMessageIndex(offsets: number[], direction: 'previous' | 'next'): number {
+  if (direction === 'next') {
+    return offsets.findIndex(offset => offset > TOLERANCE);
+  }
+  for (let index = offsets.length - 1; index >= 0; index--) {
+    if (offsets[index] < -TOLERANCE) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+function findScroller(element: Element): Element {
+  for (let node = element.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay') && node.scrollHeight > node.clientHeight + 1) {
+      return node;
+    }
+  }
+  return document.scrollingElement || document.documentElement;
+}
+
+let jumpCount = 0;
+let lastJump: Promise<void> = Promise.resolve();
+
+/** Resolves when the latest jump has stopped scrolling. */
+export function whenJumpSettles(): Promise<void> {
+  return lastJump;
+}
+
+/** Scrolls the chat to the prompt or response before or after the one at the top of the screen. Returns false when the page has no messages. */
+export function jumpToMessage(adapter: Adapter, direction: 'previous' | 'next'): boolean {
+  const first = adapter.getMessageElements().find(isVisible);
+  if (!first) {
+    return false;
+  }
+  const jump = ++jumpCount;
+  const scroller = findScroller(first);
+  const isPage = scroller === document.scrollingElement || scroller === document.documentElement;
+  const line = (isPage ? 0 : scroller.getBoundingClientRect().top) + TOP_GAP;
+  const start = scroller.scrollTop;
+  // Offsets are measured from where the jump began, so a message that scrolls past the line while the search pages onward still counts
+  function findTarget() {
+    const messages = adapter.getMessageElements().filter(isVisible);
+    const offsets = messages.map(message => message.getBoundingClientRect().top - line + scroller.scrollTop - start);
+    const index = pickMessageIndex(offsets, direction);
+    return { messages, top: index >= 0 ? start + offsets[index] : null };
+  }
+  const end = () => (direction === 'next' ? scroller.scrollHeight : 0);
+  const found = findTarget();
+  if (found.top !== null) {
+    scroller.scrollTo({ top: found.top, behavior: 'instant' });
+    return true;
+  }
+  // ChatGPT only keeps the messages near the screen in the page, so the search moves one screen at a time until the next one appears. A page that shows every message goes straight to the end of the chat
+  lastJump = (async () => {
+    let known = found.messages;
+    for (let step = 0; step < 40 && jump === jumpCount; step++) {
+      const before = scroller.scrollTop;
+      scroller.scrollTo({ top: before + (direction === 'next' ? 1 : -1) * Math.max(scroller.clientHeight - TOP_GAP, 200), behavior: 'instant' });
+      await new Promise(resolve => setTimeout(resolve, 60));
+      if (jump !== jumpCount) {
+        return;
+      }
+      const next = findTarget();
+      if (next.top !== null) {
+        scroller.scrollTo({ top: next.top, behavior: 'instant' });
+        return;
+      }
+      const sameMessages = next.messages.length === known.length && next.messages.every((message, index) => message === known[index]);
+      if (sameMessages || scroller.scrollTop === before) {
+        scroller.scrollTo({ top: end(), behavior: 'instant' });
+        return;
+      }
+      known = next.messages;
+    }
+  })();
+  return true;
+}

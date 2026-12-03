@@ -45,6 +45,8 @@ function createController() {
       logUsage: async () => { throw new Error('usage failed'); },
     },
     './page_tweaks': { applyTweaks() {} },
+    './message_navigation': { jumpToMessage: () => false },
+    '../library/key_combo': { getDefaultMessageShortcuts: () => ({}), isMacPlatform: () => true, matchesCombo: () => false },
     './composer/composer_text': { getInputText: input => input.value, setInputText(input, text) { input.value = text; } },
     './composer/insert_prompt': { async insertComposerPrompt(...args) { inserted.push(args); return { ok: true }; } },
     './shortcut_trigger': { detectShortcutContext: () => ({ query: '', rect: {} }) },
