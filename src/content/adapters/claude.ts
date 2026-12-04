@@ -61,6 +61,12 @@ class ClaudeAdapter extends Adapter {
     return false;
   }
 
+  stopGenerating(): boolean {
+    const stop = document.querySelector<HTMLElement>('button[aria-label="Stop response"], button[data-testid="chat-input-stop"]');
+    stop?.click();
+    return !!stop;
+  }
+
   getMessageElements(): Element[] {
     return Array.from(document.querySelectorAll('[data-testid="user-message"], [data-testid="assistant-message"]'));
   }

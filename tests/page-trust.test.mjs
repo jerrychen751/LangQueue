@@ -105,6 +105,35 @@ test('queue controls ignore synthetic retry, cancellation, and removal', () => {
   assert.equal(actions, 0);
 });
 
+test('queue panel drops a sent prompt from the list while its response runs and offers Send now on the rest', () => {
+  let sentNow = null;
+  let snapshot = { running: true, status: 'awaiting_response', items: [{ id: 'sent', content: 'already in the chat', sent: true }, { id: 'next', content: 'still waiting', canSendNow: true }] };
+  let render;
+  const fixture = createFixture('src/content/execution/status_panel.ts');
+  fixture.exports.createQueuePanel({
+    getSnapshot: () => snapshot, subscribe(callback) { render = callback; callback(); }, sendNow(id) { sentNow = id; }, remove() {}, retry() {}, cancel() {}, clearError() {},
+  }, { getSnapshot: () => ({ totalSteps: 0 }), isRunning: () => false, subscribe() {}, cancel() {} });
+  const host = fixture.document.documentElement.children[0];
+  const list = fixture.nodes.find(node => node.tagName === 'ol');
+  assert.deepEqual(list.children.map(row => row.children[0].textContent), ['still waiting']);
+  const button = list.children[0].children.find(node => node.className === 'send-now');
+  assert.equal(button.title, 'Send now');
+  assert.equal(button['aria-label'], 'Send now: still waiting');
+  button.dispatch('click');
+  assert.equal(sentNow, null);
+  button.dispatch('click', { isTrusted: true });
+  assert.equal(sentNow, 'next');
+  snapshot = { running: true, status: 'awaiting_response', items: [{ id: 'sent', content: 'already in the chat', sent: true }] };
+  render();
+  assert.equal(list.children.length, 0);
+  assert.equal(host.hidden, true);
+  // A queue that stopped on a prompt it may have sent still shows it, so the user can clear it
+  snapshot = { running: false, status: 'failed', error: 'RESPONSE_TIMEOUT', items: [{ id: 'sent', content: 'already in the chat', sent: true }] };
+  render();
+  assert.equal(list.children.length, 1);
+  assert.equal(host.hidden, false);
+});
+
 test('controller ignores synthetic library input and selection but keeps runtime operations available', async () => {
   let selected = 0;
   let searched = 0;
@@ -115,7 +144,7 @@ test('controller ignores synthetic library input and selection but keeps runtime
     './execution/queue': { createQueue: () => ({}) },
     './execution/chain_executor': { createChainExecutor: () => ({}) },
     './execution/status_panel': { createQueuePanel: () => ({}) },
-    './execution/step_execution': { getConversationHref: () => 'https://chatgpt.com/c/one', createExecutionCoordinator: () => ({}) },
+    './execution/step_execution': { toConversationHref: href => href, getConversationHref: () => 'https://chatgpt.com/c/one', createExecutionCoordinator: () => ({}) },
     './library_requests': { getSettings: async () => ({}), searchPrompts() { searched++; return []; } },
     './page_tweaks': { applyTweaks() {} },
     './message_navigation': { jumpToMessage: () => false },
@@ -147,7 +176,7 @@ test('shortcut list keys stop at the list, and Enter with no match or a modifier
     './execution/queue': { createQueue: () => ({}) },
     './execution/chain_executor': { createChainExecutor: () => ({}) },
     './execution/status_panel': { createQueuePanel: () => ({}) },
-    './execution/step_execution': { getConversationHref: () => 'https://chatgpt.com/c/one', createExecutionCoordinator: () => ({}) },
+    './execution/step_execution': { toConversationHref: href => href, getConversationHref: () => 'https://chatgpt.com/c/one', createExecutionCoordinator: () => ({}) },
     './library_requests': { getSettings: async () => ({}), searchPrompts: () => [] },
     './page_tweaks': { applyTweaks() {} },
     './message_navigation': { jumpToMessage: () => false },

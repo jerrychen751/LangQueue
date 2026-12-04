@@ -8,7 +8,7 @@ import { insertComposerPrompt } from './composer/insert_prompt';
 import { createPromptEditor } from './prompt_editor/prompt_editor';
 import { createShortcutSuggestions } from './shortcut_suggestions';
 import { createQueue } from './execution/queue';
-import { createExecutionCoordinator, getConversationHref, isConversationReady } from './execution/step_execution';
+import { createExecutionCoordinator, getConversationHref, isConversationReady, toConversationHref } from './execution/step_execution';
 import { createQueuePanel } from './execution/status_panel';
 import { createChainExecutor } from './execution/chain_executor';
 import { applyTweaks } from './page_tweaks';
@@ -409,7 +409,8 @@ export function initController(adapter: Adapter) {
     }, 0);
   }
 
-  async function handleInsertRequest({ content, attachments = [], expectedHref }: TabRequests['INJECT_PROMPT']['payload'], shouldSend: boolean): Promise<InsertPromptResult> {
+  async function handleInsertRequest({ content, attachments = [], expectedHref: tabHref }: TabRequests['INJECT_PROMPT']['payload'], shouldSend: boolean): Promise<InsertPromptResult> {
+    const expectedHref = toConversationHref(tabHref);
     if (!content && attachments.length === 0) {
       return { ok: false, sendAttempted: false, reason: 'No prompt text or attachments were provided.' };
     }
@@ -432,7 +433,8 @@ export function initController(adapter: Adapter) {
     COMPAT_CHECK: async () => ({ ready: Boolean(adapter.getInputElement()) }),
     INJECT_PROMPT: (payload) => handleInsertRequest(payload, false),
     INSERT_AND_SEND_PROMPT: (payload) => handleInsertRequest(payload, true),
-    RUN_CHAIN: async ({ steps, expectedHref, insertionModeOverride }) => {
+    RUN_CHAIN: async ({ steps, expectedHref: tabHref, insertionModeOverride }) => {
+      const expectedHref = toConversationHref(tabHref);
       const chainVersion = chainExecutor.getCancellationVersion();
       if (expectedHref !== getConversationHref()) {
         return { ok: false, reason: 'CONVERSATION_CHANGED' };

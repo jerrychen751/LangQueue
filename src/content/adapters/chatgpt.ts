@@ -27,8 +27,9 @@ class ChatGPTAdapter extends Adapter {
       'div[contenteditable="true"]',
     ];
     for (const sel of ceSelectors) {
-      const els = Array.from(document.querySelectorAll(sel)) as HTMLElement[];
-      const found = els.find((n) => isVisible(n));
+      const els = (Array.from(document.querySelectorAll(sel)) as HTMLElement[]).filter(isVisible);
+      // A response shown as a writing block is an editable text box too and sits above the composer, which is the one inside a form
+      const found = els.find((n) => n.closest('form')) || els[0];
       if (found) {
         return found as unknown as HTMLTextAreaElement;
       }
@@ -87,6 +88,13 @@ class ChatGPTAdapter extends Adapter {
     }
 
     return false;
+  }
+
+  stopGenerating(): boolean {
+    const stop = Array.from(document.querySelectorAll<HTMLElement>('button[data-testid="stop-button"], button[aria-label="Stop streaming"]')).find(isVisible)
+      || this.getInputElement()?.closest('form')?.querySelector<HTMLElement>('button[aria-label="Stop"]');
+    stop?.click();
+    return !!stop;
   }
 
   getMessageElements(): Element[] {

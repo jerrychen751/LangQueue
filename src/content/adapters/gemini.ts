@@ -62,6 +62,12 @@ class GeminiAdapter extends Adapter {
     return false;
   }
 
+  stopGenerating(): boolean {
+    const stop = document.querySelector<HTMLElement>('button[aria-label="Stop response"], button.send-button.stop, .send-button.stop button');
+    stop?.click();
+    return !!stop;
+  }
+
   getMessageElements(): Element[] {
     return Array.from(document.querySelectorAll('user-query, model-response'));
   }

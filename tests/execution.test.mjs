@@ -662,3 +662,149 @@ test('cancelling between chain steps does not claim the finished step may have b
   assert.equal(chain.getSnapshot().status, 'cancelled');
   assert.doesNotMatch(chain.getSnapshot().error, /may have been sent/);
 });
+
+test('Claude opening an artifact beside the chat keeps the queue in the same conversation', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const previousLocation = globalThis.location;
+  // The three addresses Claude showed, in order, while one response created a document artifact
+  globalThis.location = { href: 'https://claude.ai/chat/cfbc36e6-25ed-4ab1-ada4-08f179841edd' };
+  try {
+    const adapter = createAdapter();
+    adapter.generating = true;
+    const queue = createQueue(adapter, () => adapter.input);
+    queue.enqueue({ content: 'queued before the artifact' });
+    queue.enqueue({ content: 'second prompt' });
+    globalThis.location.href = 'https://claude.ai/chat/cfbc36e6-25ed-4ab1-ada4-08f179841edd?artifact=521e43af-69e0-4311-a4d7-7cc9637cc564';
+    await advanceTimers(context, 400);
+    assert.equal(queue.getSnapshot().error, null);
+    adapter.clickSend = () => { adapter.sends++; adapter.input.value = ''; adapter.generating = true; return true; };
+    adapter.generating = false;
+    await advanceTimers(context, 2000);
+    assert.equal(adapter.sends, 1);
+    assert.equal(queue.getSnapshot().status, 'awaiting_response');
+    // The artifact pane opens again for the queued prompt's own response
+    globalThis.location.href = 'https://claude.ai/chat/cfbc36e6-25ed-4ab1-ada4-08f179841edd?artifact=521e43af-69e0-4311-a4d7-7cc9637cc564#df031234-3d1f';
+    await advanceTimers(context, 400);
+    assert.equal(queue.getSnapshot().error, null);
+    adapter.generating = false;
+    await advanceTimers(context, 2000);
+    assert.equal(adapter.sends, 2);
+    assert.equal(queue.size(), 1);
+    assert.equal(queue.getSnapshot().error, null);
+    queue.cancel();
+  } finally {
+    globalThis.location = previousLocation;
+  }
+});
+
+test('a sent prompt leaves the queue when the user moves to another chat, and unsent ones stay', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const previousLocation = globalThis.location;
+  globalThis.location = { href: 'https://claude.ai/chat/original' };
+  try {
+    const adapter = createAdapter();
+    adapter.clickSend = () => { adapter.sends++; adapter.generating = true; return true; };
+    const queue = createQueue(adapter, () => adapter.input);
+    queue.enqueue({ content: 'sent prompt' });
+    queue.enqueue({ content: 'unsent prompt' });
+    await advanceTimers(context, 2000);
+    assert.equal(adapter.sends, 1);
+    globalThis.location.href = 'https://claude.ai/chat/another';
+    await advanceTimers(context, 400);
+    assert.deepEqual(queue.getSnapshot().items.map(item => item.content), ['unsent prompt']);
+    assert.equal(queue.getSnapshot().error, 'CONVERSATION_CHANGED');
+    queue.cancel();
+    const single = createQueue(adapter, () => adapter.input);
+    adapter.generating = false;
+    adapter.input.value = '';
+    globalThis.location.href = 'https://claude.ai/chat/original';
+    single.enqueue({ content: 'only prompt' });
+    await advanceTimers(context, 2000);
+    assert.equal(adapter.sends, 2);
+    globalThis.location.href = 'https://claude.ai/chat/another';
+    await advanceTimers(context, 400);
+    assert.equal(single.size(), 0);
+    assert.equal(single.getSnapshot().error, null);
+    assert.equal(single.getSnapshot().status, 'idle');
+  } finally {
+    globalThis.location = previousLocation;
+  }
+});
+
+test('Send now sends over the response in progress when the site offers Send', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const adapter = createAdapter();
+  adapter.generating = true;
+  adapter.stops = 0;
+  adapter.stopGenerating = () => { adapter.stops++; return true; };
+  const queue = createQueue(adapter, () => adapter.input);
+  queue.enqueue({ content: 'first' });
+  queue.enqueue({ content: 'second' });
+  queue.enqueue({ content: 'third' });
+  await advanceTimers(context, 400);
+  assert.equal(adapter.sends, 0);
+  assert.deepEqual(queue.getSnapshot().items.map(item => item.canSendNow), [true, true, true]);
+  const sent = [];
+  adapter.clickSend = () => { sent.push(adapter.input.value); adapter.sends++; adapter.input.value = ''; return true; };
+  queue.sendNow(queue.getSnapshot().items[1].id);
+  await advanceTimers(context, 600);
+  assert.deepEqual(sent, ['second']);
+  assert.equal(adapter.stops, 0);
+  // The rest keep their order and wait for the response as before
+  assert.deepEqual(queue.getSnapshot().items.map(item => [item.content, item.sent, item.canSendNow]), [['second', true, false], ['first', false, true], ['third', false, true]]);
+  queue.sendNow(queue.getSnapshot().items[2].id);
+  await advanceTimers(context, 600);
+  assert.deepEqual(sent, ['second', 'third']);
+  assert.deepEqual(queue.getSnapshot().items.map(item => item.content), ['third', 'first']);
+  adapter.generating = false;
+  await advanceTimers(context, 3000);
+  assert.deepEqual(sent, ['second', 'third', 'first']);
+  queue.cancel();
+});
+
+test('Send now stops the response first when the site shows no Send while generating', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const adapter = createAdapter();
+  adapter.generating = true;
+  adapter.stops = 0;
+  adapter.getSendButton = () => adapter.generating ? null : {};
+  adapter.stopGenerating = () => { adapter.stops++; adapter.generating = false; return true; };
+  adapter.clickSend = () => { adapter.sends++; adapter.generating = true; return true; };
+  const queue = createQueue(adapter, () => adapter.input);
+  queue.enqueue({ content: 'urgent' });
+  await advanceTimers(context, 400);
+  queue.sendNow(queue.getSnapshot().items[0].id);
+  await advanceTimers(context, 1000);
+  assert.equal(adapter.stops, 0);
+  assert.equal(adapter.sends, 0);
+  await advanceTimers(context, 1200);
+  assert.equal(adapter.stops, 1);
+  assert.equal(adapter.sends, 1);
+  assert.equal(queue.getSnapshot().status, 'awaiting_response');
+  queue.cancel();
+});
+
+test('Send now keeps a draft in the chat box and a cancel right after it sends nothing', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const adapter = createAdapter();
+  adapter.generating = true;
+  adapter.stopGenerating = () => true;
+  const queue = createQueue(adapter, () => adapter.input);
+  queue.enqueue({ content: 'queued' });
+  await advanceTimers(context, 400);
+  adapter.input.value = 'my draft';
+  queue.sendNow(queue.getSnapshot().items[0].id);
+  await advanceTimers(context, 600);
+  assert.equal(adapter.sends, 0);
+  assert.equal(adapter.input.value, 'my draft');
+  assert.match(queue.getSnapshot().error, /^COMPOSER_CHANGED/);
+  adapter.input.value = '';
+  const other = createQueue(adapter, () => adapter.input);
+  other.enqueue({ content: 'queued' });
+  await advanceTimers(context, 400);
+  other.sendNow(other.getSnapshot().items[0].id);
+  other.cancel();
+  await advanceTimers(context, 3000);
+  assert.equal(adapter.sends, 0);
+  assert.equal(other.size(), 0);
+});

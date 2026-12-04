@@ -20,7 +20,7 @@ function createReceiver() {
     './execution/queue': { createQueue: () => ({}) },
     './execution/chain_executor': { createChainExecutor: () => ({ run() { starts++; }, getCancellationVersion: () => 0 }) },
     './execution/status_panel': { createQueuePanel: () => ({}) },
-    './execution/step_execution': { getConversationHref: () => 'https://chatgpt.com/c/current', isConversationReady: () => true, createExecutionCoordinator: () => ({ isBusy: () => false }) },
+    './execution/step_execution': { toConversationHref: href => href, getConversationHref: () => 'https://chatgpt.com/c/current', isConversationReady: () => true, createExecutionCoordinator: () => ({ isBusy: () => false }) },
     './library_requests': { getSettings: async () => ({}) },
     './page_tweaks': { applyTweaks() {} },
     './message_navigation': { jumpToMessage: () => false },

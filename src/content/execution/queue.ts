@@ -17,10 +17,12 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
   let status: ExecutionStatus | 'idle' | 'failed' | 'cancelled' = 'idle';
   let error: string | null = null;
   let controller: AbortController | null = null;
+  let urgentId: string | null = null;
+  let restarting = false;
   const listeners = new Set<(snapshot: ReturnType<typeof getSnapshot>) => void>();
 
   function getSnapshot() {
-    return { status, running, items: items.map(item => ({ ...item })), error, canRetry: !running && status === 'failed' && !!items.length && !items[0].sent && !items[0].attachmentAttempted && items[0].href === getConversationHref() };
+    return { status, running, items: items.map(item => ({ ...item, canSendNow: canSendNow(item.id) })), error, canRetry: !running && status === 'failed' && !!items.length && !items[0].sent && !items[0].attachmentAttempted && items[0].href === getConversationHref() };
   }
 
   function publish() {
@@ -44,7 +46,10 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
     try {
       while (items.length) {
         const item = items[0];
-        await executeStep(adapter, getInput, item, 'overwrite', controller.signal, next => {
+        const sendNow = urgentId === item.id;
+        urgentId = null;
+        try {
+          await executeStep(adapter, getInput, item, 'overwrite', controller.signal, next => {
           status = next;
           if (next === 'uploading') {
             item.attachmentAttempted = true;
@@ -53,7 +58,16 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
             item.preparedContent = item.content;
           }
           publish();
-        }, () => { item.sent = true; }, { timeoutMs: 1800000, startTimeoutMs: 15000, pollMs: 200, settleMs: 1000 }, item.preparedContent, item.href);
+        }, () => { item.sent = true; }, { timeoutMs: 1800000, startTimeoutMs: 15000, pollMs: 200, settleMs: 1000 }, item.preparedContent, item.href, sendNow);
+        } catch (cause) {
+          // Send now aborts the step in progress to start over with the chosen item in front
+          if (!restarting) {
+            throw cause;
+          }
+          restarting = false;
+          controller = new AbortController();
+          continue;
+        }
         items.shift();
         publish();
       }
@@ -62,6 +76,14 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
       const changedConversation = cause instanceof Error && cause.message === 'CONVERSATION_CHANGED';
       status = controller.signal.aborted && !changedConversation ? 'cancelled' : 'failed';
       error = changedConversation ? 'CONVERSATION_CHANGED' : controller.signal.aborted ? 'QUEUE_CANCELLED' : cause instanceof Error ? cause.message : 'EXECUTION_FAILED';
+      // A prompt that reached the chat before the user left for another one has nothing left to do
+      if (changedConversation && items[0]?.sent) {
+        items.shift();
+        if (!items.length) {
+          status = 'idle';
+          error = null;
+        }
+      }
       if (error === 'SEND_FAILED' && items[0]) {
         items[0].sent = false;
       }
@@ -109,6 +131,27 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
     void flush();
   }
 
+  function canSendNow(id: string) {
+    const item = items.find(candidate => candidate.id === id);
+    return !!item && !item.sent && running && !controller?.signal.aborted && (status === 'waiting' || status === 'paused' || status === 'awaiting_response');
+  }
+
+  function sendNow(id: string) {
+    if (!canSendNow(id)) {
+      return;
+    }
+    // The first item's prompt is already in the chat when it only waits on its response, so it leaves the queue
+    if (items[0].sent) {
+      items.shift();
+    }
+    const [item] = items.splice(items.findIndex(candidate => candidate.id === id), 1);
+    items.unshift(item);
+    urgentId = id;
+    restarting = true;
+    controller?.abort();
+    publish();
+  }
+
   function retry() {
     if (!getSnapshot().canRetry) {
       return;
@@ -120,6 +163,7 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
 
   function cancel() {
     cancellationVersion += 1;
+    restarting = false;
     controller?.abort();
     if (running) {
       items.splice(1);
@@ -133,6 +177,7 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
 
   function stopForNavigation() {
     cancellationVersion += 1;
+    restarting = false;
     controller?.abort(new Error('CONVERSATION_CHANGED'));
     if (items.length) { status = 'failed'; error = 'CONVERSATION_CHANGED'; }
     publish();
@@ -154,5 +199,5 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
   }
 
   coordinator.subscribe(() => { void flush(); });
-  return { enqueue, flush, size: () => items.length, getSnapshot, getCancellationVersion: () => cancellationVersion, subscribe, remove, retry, cancel, stopForNavigation, clearError };
+  return { enqueue, flush, size: () => items.length, getSnapshot, getCancellationVersion: () => cancellationVersion, subscribe, remove, sendNow, retry, cancel, stopForNavigation, clearError };
 }

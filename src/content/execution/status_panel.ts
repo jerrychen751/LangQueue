@@ -59,9 +59,11 @@ export function createQueuePanel(queue: ReturnType<typeof createQueue>, chain: R
       ATTACHMENT_NOT_FOUND: 'A file saved with this prompt is missing. Add it to the prompt again.',
       EXECUTION_FAILED: 'Something went wrong.',
     };
-    host.hidden = !snapshot.items.length && !notice && !progress && !queueError;
+    // A prompt already in the chat leaves the list at once; it only stays, marked, when the queue stopped on it
+    const listed = snapshot.running ? snapshot.items.filter(item => !item.sent) : snapshot.items;
+    host.hidden = !listed.length && !notice && !progress && !queueError;
     const shown = runningChain && progress ? { kind: 'Chain', count: `${progress.stepIndex + 1} / ${progress.totalSteps}`, state: progress.status }
-      : snapshot.items.length ? { kind: 'Queue', count: String(snapshot.items.length), state: snapshot.status }
+      : listed.length ? { kind: 'Queue', count: String(listed.length), state: snapshot.status }
       : queueError ? { kind: 'Queue', count: '', state: snapshot.status }
       : progress ? { kind: 'Chain', count: '', state: progress.status } : null;
     status.hidden = !shown;
@@ -82,7 +84,7 @@ export function createQueuePanel(queue: ReturnType<typeof createQueue>, chain: R
     message.dataset.tone = !notice && (snapshot.status === 'failed' || progress?.status === 'error') ? 'error' : '';
     message.hidden = !message.textContent;
     list.replaceChildren();
-    for (const item of snapshot.items) {
+    for (const item of listed) {
       const row = document.createElement('li');
       row.dataset.current = String(snapshot.running && item.id === snapshot.items[0]?.id);
       const text = document.createElement('p');
@@ -92,8 +94,22 @@ export function createQueuePanel(queue: ReturnType<typeof createQueue>, chain: R
       if (item.sent) {
         const sent = document.createElement('span');
         sent.className = 'sent';
-        sent.textContent = snapshot.running ? 'Sent' : 'Remove this to continue';
+        sent.textContent = 'Remove this to continue';
         row.append(sent);
+      }
+      if (item.canSendNow) {
+        const sendNow = document.createElement('button');
+        sendNow.type = 'button';
+        sendNow.className = 'send-now';
+        sendNow.textContent = '↑';
+        sendNow.title = 'Send now';
+        sendNow.setAttribute('aria-label', `Send now: ${item.content.slice(0, 80)}`);
+        sendNow.addEventListener('click', (event) => {
+          if (event.isTrusted) {
+            queue.sendNow(item.id);
+          }
+        });
+        row.append(sendNow);
       }
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -109,11 +125,11 @@ export function createQueuePanel(queue: ReturnType<typeof createQueue>, chain: R
       row.append(remove);
       list.append(row);
     }
-    list.hidden = !snapshot.items.length;
+    list.hidden = !listed.length;
     retry.hidden = !snapshot.canRetry;
-    cancel.hidden = !snapshot.items.length;
+    cancel.hidden = !listed.length;
     cancelChain.hidden = !runningChain;
-    dismiss.hidden = snapshot.items.length > 0 || runningChain;
+    dismiss.hidden = listed.length > 0 || runningChain;
   }
 
   retry.addEventListener('click', (event) => {

@@ -32,8 +32,13 @@ export function createExecutionCoordinator() {
   };
 }
 
+// The path names the chat; the query and hash change within one chat, as when Claude opens an artifact beside it
+export function toConversationHref(href: string) {
+  return href.replace(/[?#].*$/, '');
+}
+
 export function getConversationHref() {
-  return globalThis.location?.href ?? '';
+  return toConversationHref(globalThis.location?.href ?? '');
 }
 
 export function isConversationReady(href = getConversationHref()) {
@@ -90,8 +95,10 @@ export async function sendPromptWhenReady(
   onSend: () => void,
   signal = new AbortController().signal,
   timing = { timeoutMs: 5000, pollMs: 200 },
+  sendNow = false,
 ) {
-  const startedAt = Date.now();
+  let startedAt = Date.now();
+  let stopped = false;
   function assertSendContext() {
     signal.throwIfAborted();
     if (getConversationHref() !== href) {
@@ -103,7 +110,7 @@ export async function sendPromptWhenReady(
     if (!isSameComposerText(getInputText(input), expectedText)) {
       throw new Error('COMPOSER_CHANGED: save or clear your draft, then retry.');
     }
-    if (adapter.isGenerating()) {
+    if (!sendNow && adapter.isGenerating()) {
       throw new Error('A response started before this was sent. Check the chat, then retry.');
     }
   }
@@ -125,6 +132,13 @@ export async function sendPromptWhenReady(
       }
       return;
     }
+    // A site that takes a new prompt mid-response shows Send over the draft; one that shows only Stop has to stop first
+    if (sendNow && !stopped && adapter.isGenerating() && Date.now() - startedAt >= Math.min(1500, timing.timeoutMs / 2)) {
+      stopped = true;
+      adapter.stopGenerating();
+      startedAt = Date.now();
+      continue;
+    }
     if (Date.now() - startedAt >= timing.timeoutMs) {
       throw new Error('SEND_FAILED');
     }
@@ -142,6 +156,7 @@ export async function executeStep(
   timing = { timeoutMs: 120000, startTimeoutMs: 15000, pollMs: 200, settleMs: 1000 },
   allowedInput?: string,
   href = getConversationHref(),
+  sendNow = false,
 ) {
   assertExecutionContext(signal, href);
   const initialText = getInputText(getInput() || adapter.getInputElement());
@@ -154,7 +169,8 @@ export async function executeStep(
   let startedAt = Date.now();
   let idleSince: number | null = null;
   // ChatGPT hides its Stop button while the chat box holds a draft or a quoted selection, leaving only busy markers that hand off to each other, so idle must hold before anything is written
-  while (true) {
+  // Send now skips the wait for the response in progress, and the site queues the prompt or steers with it
+  while (!sendNow) {
     assertExecutionContext(signal, href);
     const now = Date.now();
     if (adapter.isGenerating() || !isInputReady(adapter.getInputElement())) {
@@ -210,7 +226,7 @@ export async function executeStep(
   const expectedText = (mode === 'append' && currentText ? `${currentText}\n${item.content}` : item.content).replace(/\r\n|\r/g, '\n');
   assertExecutionContext(signal, href);
   onStatus('sending');
-  await sendPromptWhenReady(adapter, input, expectedText, href, onSend, signal, { timeoutMs: Math.min(5000, timing.startTimeoutMs), pollMs: timing.pollMs });
+  await sendPromptWhenReady(adapter, input, expectedText, href, onSend, signal, { timeoutMs: Math.min(5000, timing.startTimeoutMs), pollMs: timing.pollMs }, sendNow);
   onStatus('awaiting_response');
   startedAt = Date.now();
   while (!adapter.isGenerating()) {

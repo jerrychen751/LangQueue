@@ -33,7 +33,7 @@ async function createController(settings, platform = 'MacIntel') {
     './execution/queue': { createQueue: () => ({}) },
     './execution/chain_executor': { createChainExecutor: () => ({}) },
     './execution/status_panel': { createQueuePanel: () => ({ showMessage() {} }) },
-    './execution/step_execution': { getConversationHref: () => 'https://chatgpt.com/c/one', createExecutionCoordinator: () => ({}) },
+    './execution/step_execution': { toConversationHref: href => href, getConversationHref: () => 'https://chatgpt.com/c/one', createExecutionCoordinator: () => ({}) },
     './library_requests': { getSettings: async () => settings },
     './page_tweaks': { applyTweaks() {} },
     './composer/composer_text': { getInputText: element => element.text ?? element.value ?? '' },

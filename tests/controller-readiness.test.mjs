@@ -32,7 +32,7 @@ function createController() {
     './execution/queue': { createQueue: () => ({ enqueue(item) { queued.push(item); return true; }, cancel() { queueVersion++; }, getCancellationVersion: () => queueVersion }) },
     './execution/chain_executor': { createChainExecutor: () => ({ isRunning: () => false, run(...args) { chains.push(args); }, cancel() { chainVersion++; }, getCancellationVersion: () => chainVersion }) },
     './execution/status_panel': { createQueuePanel(queue) { cancelQueue = queue.cancel; return { showMessage(message) { notices.push(message); } }; } },
-    './execution/step_execution': { getConversationHref: () => 'https://chatgpt.com/c/current', isConversationReady: () => true, createExecutionCoordinator: () => ({ isBusy: () => false }) },
+    './execution/step_execution': { toConversationHref: href => href, getConversationHref: () => 'https://chatgpt.com/c/current', isConversationReady: () => true, createExecutionCoordinator: () => ({ isBusy: () => false }) },
     './library_requests': {
       getSettings: () => new Promise((resolve, reject) => loads.push({ resolve, reject })),
       searchPrompts: async () => {
