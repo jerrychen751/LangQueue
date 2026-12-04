@@ -16,6 +16,8 @@
     "test": "node scripts/run-tests.mjs",
     "validate:build": "node scripts/validate-build.mjs",
     "e2e": "node --test e2e/extension.e2e.mjs",
+    "e2e:live": "node --test e2e/live.e2e.mjs",
+    "live:login": "node scripts/live-login.mjs",
     "health": "node scripts/site-health.mjs",
     "verify": "npm run test && npm run lint && npm run build && npm run validate:build"
   },

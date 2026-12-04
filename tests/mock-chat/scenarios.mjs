@@ -40,7 +40,7 @@ export async function readPanel(page) {
 }
 
 /** Clicks a queued prompt's Send now button with a real mouse click, which the panel requires */
-async function clickSendNow(page, text) {
+export async function clickSendNow(page, text) {
   const session = await page.context().newCDPSession(page);
   try {
     const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true });

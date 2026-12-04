@@ -99,6 +99,7 @@ export async function sendPromptWhenReady(
 ) {
   let startedAt = Date.now();
   let stopped = false;
+  let clicks = 0;
   function assertSendContext() {
     signal.throwIfAborted();
     if (getConversationHref() !== href) {
@@ -130,7 +131,24 @@ export async function sendPromptWhenReady(
       if (!sent) {
         throw new Error('SEND_FAILED');
       }
-      return;
+      if (!sendNow) {
+        return;
+      }
+      // A page can ignore Send pressed mid-response or right after Stop, and the prompt still sitting in the chat box is the sign that it did
+      await waitForExecutionDelay(Math.max(timing.pollMs, 1000), signal);
+      if (!input.isConnected || !isSameComposerText(getInputText(input), expectedText)) {
+        return;
+      }
+      clicks += 1;
+      if (clicks >= 3) {
+        throw new Error('SEND_FAILED');
+      }
+      if (!stopped && adapter.isGenerating()) {
+        stopped = true;
+        adapter.stopGenerating();
+      }
+      startedAt = Date.now();
+      continue;
     }
     // A site that takes a new prompt mid-response shows Send over the draft; one that shows only Stop has to stop first
     if (sendNow && !stopped && adapter.isGenerating() && Date.now() - startedAt >= Math.min(1500, timing.timeoutMs / 2)) {
@@ -231,6 +249,10 @@ export async function executeStep(
   startedAt = Date.now();
   while (!adapter.isGenerating()) {
     assertExecutionContext(signal, href);
+    // A prompt sent into a response in progress may see that response end before this check, so there Send now only allows a moment for a new one
+    if (sendNow && Date.now() - startedAt >= Math.min(3000, timing.startTimeoutMs)) {
+      break;
+    }
     if (Date.now() - startedAt >= timing.startTimeoutMs) {
       throw new Error('GENERATION_START_TIMEOUT');
     }

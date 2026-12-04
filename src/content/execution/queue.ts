@@ -58,7 +58,7 @@ export function createQueue(adapter: Adapter, getInput: () => InputElement | nul
             item.preparedContent = item.content;
           }
           publish();
-        }, () => { item.sent = true; }, { timeoutMs: 1800000, startTimeoutMs: 15000, pollMs: 200, settleMs: 1000 }, item.preparedContent, item.href, sendNow);
+        }, () => { item.sent = true; publish(); }, { timeoutMs: 1800000, startTimeoutMs: 15000, pollMs: 200, settleMs: 1000 }, item.preparedContent, item.href, sendNow);
         } catch (cause) {
           // Send now aborts the step in progress to start over with the chosen item in front
           if (!restarting) {

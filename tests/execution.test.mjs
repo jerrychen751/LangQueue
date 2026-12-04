@@ -747,13 +747,13 @@ test('Send now sends over the response in progress when the site offers Send', a
   const sent = [];
   adapter.clickSend = () => { sent.push(adapter.input.value); adapter.sends++; adapter.input.value = ''; return true; };
   queue.sendNow(queue.getSnapshot().items[1].id);
-  await advanceTimers(context, 600);
+  await advanceTimers(context, 1800);
   assert.deepEqual(sent, ['second']);
   assert.equal(adapter.stops, 0);
   // The rest keep their order and wait for the response as before
   assert.deepEqual(queue.getSnapshot().items.map(item => [item.content, item.sent, item.canSendNow]), [['second', true, false], ['first', false, true], ['third', false, true]]);
   queue.sendNow(queue.getSnapshot().items[2].id);
-  await advanceTimers(context, 600);
+  await advanceTimers(context, 1800);
   assert.deepEqual(sent, ['second', 'third']);
   assert.deepEqual(queue.getSnapshot().items.map(item => item.content), ['third', 'first']);
   adapter.generating = false;
@@ -769,7 +769,7 @@ test('Send now stops the response first when the site shows no Send while genera
   adapter.stops = 0;
   adapter.getSendButton = () => adapter.generating ? null : {};
   adapter.stopGenerating = () => { adapter.stops++; adapter.generating = false; return true; };
-  adapter.clickSend = () => { adapter.sends++; adapter.generating = true; return true; };
+  adapter.clickSend = () => { adapter.sends++; adapter.input.value = ''; adapter.generating = true; return true; };
   const queue = createQueue(adapter, () => adapter.input);
   queue.enqueue({ content: 'urgent' });
   await advanceTimers(context, 400);
@@ -777,7 +777,7 @@ test('Send now stops the response first when the site shows no Send while genera
   await advanceTimers(context, 1000);
   assert.equal(adapter.stops, 0);
   assert.equal(adapter.sends, 0);
-  await advanceTimers(context, 1200);
+  await advanceTimers(context, 2400);
   assert.equal(adapter.stops, 1);
   assert.equal(adapter.sends, 1);
   assert.equal(queue.getSnapshot().status, 'awaiting_response');
@@ -807,4 +807,41 @@ test('Send now keeps a draft in the chat box and a cancel right after it sends n
   await advanceTimers(context, 3000);
   assert.equal(adapter.sends, 0);
   assert.equal(other.size(), 0);
+});
+
+test('Send now presses Send again when the page ignored it and left the prompt in the chat box', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const adapter = createAdapter();
+  adapter.generating = true;
+  adapter.stops = 0;
+  adapter.stopGenerating = () => { adapter.stops++; adapter.generating = false; return true; };
+  // The first press lands while the page is still responding and does nothing
+  adapter.clickSend = () => { adapter.sends++; if (!adapter.generating) { adapter.input.value = ''; adapter.generating = true; } return true; };
+  const queue = createQueue(adapter, () => adapter.input);
+  queue.enqueue({ content: 'urgent' });
+  await advanceTimers(context, 400);
+  queue.sendNow(queue.getSnapshot().items[0].id);
+  await advanceTimers(context, 4000);
+  assert.equal(adapter.sends, 2);
+  assert.equal(adapter.stops, 1);
+  assert.equal(adapter.input.value, '');
+  assert.equal(queue.getSnapshot().status, 'awaiting_response');
+  assert.equal(queue.getSnapshot().error, null);
+  queue.cancel();
+});
+
+test('Send now gives up, without marking the prompt sent, when the page keeps ignoring Send', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const adapter = createAdapter();
+  adapter.generating = true;
+  adapter.stopGenerating = () => { adapter.generating = false; return true; };
+  const queue = createQueue(adapter, () => adapter.input);
+  queue.enqueue({ content: 'urgent' });
+  await advanceTimers(context, 400);
+  queue.sendNow(queue.getSnapshot().items[0].id);
+  await advanceTimers(context, 8000);
+  assert.equal(adapter.sends, 3);
+  assert.equal(adapter.input.value, 'urgent');
+  assert.equal(queue.getSnapshot().error, 'SEND_FAILED');
+  assert.equal(queue.getSnapshot().items[0].sent, false);
 });
