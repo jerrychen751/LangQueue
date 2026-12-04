@@ -57,7 +57,7 @@ function createController() {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, {
     exports, Error, document: { documentElement: {}, addEventListener(name, callback) { events[name] = callback; } },
-    window: { addEventListener() {} }, MutationObserver: class { observe() {} },
+    window: { addEventListener() {} }, setTimeout() {}, MutationObserver: class { observe() {} },
     chrome: { runtime: { sendMessage: async () => {}, onMessage: { addListener(fn) { receiver = fn; } } }, storage: { onChanged: { addListener(fn) { changeSettings = fn; } } } },
     require: name => dependencies[name] || {},
   });

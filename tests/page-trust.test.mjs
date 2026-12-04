@@ -52,7 +52,7 @@ function createFixture(path, dependencies = {}) {
   }).outputText, {
     exports, document, navigator: { userAgent: 'Mac' }, HTMLElement: Element,
     CSSStyleSheet: class { replaceSync() {} }, setTimeout() {},
-    window: { addEventListener() {} }, MutationObserver: class { observe() {} },
+    window: { addEventListener() {} }, setTimeout() {}, MutationObserver: class { observe() {} },
     chrome: { runtime: { sendMessage: async () => {}, onMessage: { addListener(listener) { document.receive = listener; } } }, storage: { onChanged: { addListener() {} } } },
     require(name) { return dependencies[name] || {}; },
   });

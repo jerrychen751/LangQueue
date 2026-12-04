@@ -471,6 +471,13 @@ export function initController(adapter: Adapter) {
   };
 
 
+  // A site redesign shows first as a chat page with no chat box the adapter recognizes, so that is said once where a bug report can quote it
+  setTimeout(() => {
+    if (isConversationReady() && !adapter.getInputElement()) {
+      console.warn(`[LangQueue] Can't find the chat box on this ${adapter.id} page. The site may have changed; prompts, the queue and chains won't work until LangQueue is updated.`);
+    }
+  }, 15000);
+
   const observer = new MutationObserver(() => refreshInput());
   observer.observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener('popstate', refreshInput);

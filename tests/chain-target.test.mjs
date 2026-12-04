@@ -30,7 +30,7 @@ function createReceiver() {
   vm.runInNewContext(ts.transpileModule(readFileSync(resolve('src/content/controller.ts'), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, {
-    exports, document: { documentElement: {}, addEventListener() {} }, window: { addEventListener() {} },
+    exports, document: { documentElement: {}, addEventListener() {} }, window: { addEventListener() {} }, setTimeout() {},
     MutationObserver: class { observe() {} },
     chrome: { runtime: { sendMessage: async () => {}, onMessage: { addListener(listener) { receiver = listener; } } }, storage: { onChanged: { addListener() {} } } },
     require(name) { return dependencies[name] || {}; },

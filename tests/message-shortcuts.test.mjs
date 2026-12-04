@@ -46,7 +46,7 @@ async function createController(settings, platform = 'MacIntel') {
     exports, Error, navigator: { platform },
     HTMLElement: Element, HTMLInputElement: Input, HTMLTextAreaElement: Input, HTMLSelectElement: class {},
     document: { documentElement: {}, addEventListener(name, callback) { events[name] = callback; } },
-    window: { addEventListener() {} }, MutationObserver: class { observe() {} },
+    window: { addEventListener() {} }, setTimeout() {}, MutationObserver: class { observe() {} },
     chrome: { runtime: { sendMessage: async () => {}, onMessage: { addListener() {} } }, storage: { onChanged: { addListener() {} } } },
     require: name => dependencies[name] || {},
   });
