@@ -24,16 +24,16 @@ A Chrome extension to streamline LLM workflows on ChatGPT, Gemini, and Claude by
 
 Tired of syncing the same prompts and workflows across different LLM web applications? LangQueue allows you to save multi-step prompt workflows (local to your device's Chrome extension storage) and access them via shortcut commands similar to utilizing Skills in coding agents.
 
-Supports:
+**Supports:**
 - 3 common LLM websites (more to come in the future): ChatGPT, Claude, and Gemini.
 - Multimodal attachments such as PDFs and images.
 - Message queueing (may be deprecated soon as queueing is now more widely supported among LLM websites).
 
-Convenience Features:
+**Convenience Features:**
 - Use Cmd/Ctrl + Up and Cmd/Ctrl + Down keys to jump to anchors, which are previous/future messages that were sent in the chat. Customizable via settings.
 - Import/Export from skills libraries used with other AI providers such as Claude Code or Codex.
 
-Instructions:
+**Instructions:**
 - Inserting Prompts from the Database: Type $ in the chat box to search your saved prompts, then press Tab or click to insert one.
 - Editing Prompts or Multi-Step Workflow Chains: Click the extension icon for the popup editor or begin typing in the skill name and edit from the suggestions menu that pops up near your cursor.
 
