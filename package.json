@@ -15,6 +15,8 @@
     "preview": "vite preview",
     "test": "node scripts/run-tests.mjs",
     "validate:build": "node scripts/validate-build.mjs",
+    "e2e": "node --test e2e/extension.e2e.mjs",
+    "health": "node scripts/site-health.mjs",
     "verify": "npm run test && npm run lint && npm run build && npm run validate:build"
   },
   "dependencies": {

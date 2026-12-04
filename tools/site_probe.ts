@@ -47,6 +47,19 @@ export function inspect() {
   };
 }
 
+/** Which of the page parts LangQueue depends on the adapter can find right now; `scripts/site-health.mjs` reports the missing ones by name */
+export function health() {
+  const site = requireAdapter();
+  const input = site.getInputElement();
+  return {
+    site: site.id,
+    composer: Boolean(input),
+    send: Boolean(input && site.getSendButton(input)),
+    generating: site.isGenerating(),
+    messages: site.getMessageElements().length,
+  };
+}
+
 // Applies the comparison LangQueue makes before it sends, which ignores whitespace differences
 export function hasComposerText(text: string) {
   const input = requireAdapter().getInputElement();
