@@ -56,7 +56,7 @@ export function health() {
     composer: Boolean(input),
     send: Boolean(input && site.getSendButton(input)),
     generating: site.isGenerating(),
-    messages: site.getMessageElements().length,
+    messages: site.getPromptElements().length,
   };
 }
 

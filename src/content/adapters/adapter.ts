@@ -16,8 +16,8 @@ export abstract class Adapter {
   /** Press the site's own stop button; false when the page shows none */
   abstract stopGenerating(): boolean
 
-  /** Every prompt and response in the open chat, in page order */
-  abstract getMessageElements(): Element[]
+  /** Every prompt the user sent in the open chat, in page order */
+  abstract getPromptElements(): Element[]
 
   abstract getSendButton(input?: HTMLTextAreaElement | null): HTMLButtonElement | null
 

@@ -12,7 +12,7 @@ const SITES = [
   { site: 'claude', url: 'https://claude.ai/new', adapter: 'src/content/adapters/claude.ts' },
   { site: 'gemini', url: 'https://gemini.google.com/app', adapter: 'src/content/adapters/gemini.ts' },
 ];
-const PARTS = { composer: 'getInputElement', send: 'getSendButton', messages: 'getMessageElements' };
+const PARTS = { composer: 'getInputElement', send: 'getSendButton', messages: 'getPromptElements' };
 
 const args = process.argv.slice(2);
 const option = name => args.includes(name) ? args[args.indexOf(name) + 1] : null;

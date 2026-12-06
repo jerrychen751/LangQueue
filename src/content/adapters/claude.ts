@@ -67,8 +67,8 @@ class ClaudeAdapter extends Adapter {
     return !!stop;
   }
 
-  getMessageElements(): Element[] {
-    return Array.from(document.querySelectorAll('[data-testid="user-message"], [data-testid="assistant-message"]'));
+  getPromptElements(): Element[] {
+    return Array.from(document.querySelectorAll('[data-testid="user-message"]'));
   }
 
   getSendButton(input?: HTMLTextAreaElement | null): HTMLButtonElement | null {

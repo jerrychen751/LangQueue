@@ -133,18 +133,27 @@ export const scenarios = [
     },
   },
   {
-    name: 'the jump shortcut scrolls to the previous prompt or response',
+    name: 'the jump shortcut scrolls straight to the previous prompt',
     async run(page) {
       await mock(page, () => window.mock.seed(6));
       const modifier = await page.evaluate(() => /mac/i.test(navigator.platform)) ? 'Meta' : 'Control';
-      const top = () => page.evaluate(() => document.querySelector('#scroller').scrollTop);
-      const start = await top();
-      await page.evaluate(() => document.activeElement?.blur());
+      // The prompt resting just under the top of the chat, where a jump leaves its target
+      const atTop = () => page.evaluate(() => {
+        const scroller = document.querySelector('#scroller');
+        const line = scroller.getBoundingClientRect().top + 72;
+        const prompts = Array.from(document.querySelectorAll('#thread > *')).filter(node => /^Question \d+$/.test(node.innerText.trim()));
+        return prompts.find(node => Math.abs(node.getBoundingClientRect().top - line) < 40)?.innerText.trim() ?? null;
+      });
+      await page.evaluate(() => { const scroller = document.querySelector('#scroller'); scroller.scrollTop = scroller.scrollHeight; document.activeElement?.blur(); });
+      // From the bottom of the last response, one press reaches the prompt it answers, and the next passes over a whole response
       await page.keyboard.press(`${modifier}+ArrowUp`);
-      const after = await until(page, async () => (await top()) < start - 50 && await top(), 'the jump shortcut did not scroll up');
+      await until(page, async () => (await atTop()) === 'Question 6', 'Up from the end of the chat did not land on the latest prompt');
+      await page.waitForTimeout(700);
+      await page.keyboard.press(`${modifier}+ArrowUp`);
+      await until(page, async () => (await atTop()) === 'Question 5', 'Up did not go straight to the prompt before');
       await page.waitForTimeout(700);
       await page.keyboard.press(`${modifier}+ArrowDown`);
-      await until(page, async () => (await top()) > after + 50, 'the jump shortcut did not scroll back down');
+      await until(page, async () => (await atTop()) === 'Question 6', 'Down did not go straight to the next prompt');
     },
   },
   {

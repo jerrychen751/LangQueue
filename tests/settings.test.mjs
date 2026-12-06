@@ -151,11 +151,12 @@ function createSettings() {
   return { render, find, loads, messages, snapshots, release, unmount, settle, failNextWrite() { failWrite = true; }, failTransport(mode) { transportFailure = mode; }, getBackCount: () => backCount, getPersisted: () => persisted };
 }
 
-test('prehydration Save and change callbacks cannot overwrite stored settings', async () => {
+test('change callbacks before hydration cannot overwrite stored settings, and there is no Save button', async () => {
   const app = createSettings();
   const tree = app.render();
   assert.equal(app.find(tree, (node) => node.type === 'fieldset').props.disabled, true);
-  await app.find(tree, (node) => node.props.onClick?.name === 'saveAll').props.onClick();
+  assert.equal(app.find(tree, (node) => node.type === 'footer' || node.props?.children === 'Save'), null);
+  assert.equal(app.find(tree, (node) => node.props?.onClick?.name === 'retrySave'), null);
   app.find(tree, (node) => node.type === 'input' && node.props.type === 'checkbox').props.onChange({ target: { checked: false } });
   assert.equal(app.messages.length, 0);
   app.loads[0].resolve({ multimodalEnabled: true, insertionMode: 'append' });
@@ -227,7 +228,7 @@ test('load failure leaves controls disabled and retry can hydrate without saving
   assert.equal(app.messages.length, 0);
 });
 
-test('failed background writes block Back and explicit Save retries the latest snapshot', async () => {
+test('failed background writes block Back and Try again retries the latest snapshot', async () => {
   const app = createSettings();
   app.render();
   app.loads[0].resolve({ multimodalEnabled: true });
@@ -241,7 +242,8 @@ test('failed background writes block Back and explicit Save retries the latest s
   assert.equal(app.find(tree, (node) => node.props.role === 'status').props.children, 'Save failed');
   await app.find(tree, (node) => node.props['aria-label'] === 'Back').props.onClick();
   assert.equal(app.getBackCount(), 0);
-  await app.find(tree, (node) => node.props.onClick?.name === 'saveAll').props.onClick();
+  await app.find(tree, (node) => node.props.onClick?.name === 'retrySave').props.onClick();
+  assert.equal(app.find(app.render(), (node) => node.props?.onClick?.name === 'retrySave'), null);
   await app.find(app.render(), (node) => node.props['aria-label'] === 'Back').props.onClick();
   assert.equal(app.getBackCount(), 1);
   assert.equal(app.getPersisted().multimodalEnabled, false);
@@ -255,8 +257,10 @@ for (const mode of ['throw', 'reject']) {
     await app.settle();
     app.failTransport(mode);
     const tree = app.render();
-    await app.find(tree, (node) => node.props.onClick?.name === 'saveAll').props.onClick();
+    app.find(tree, (node) => node.type === 'input' && node.props.type === 'checkbox').props.onChange({ target: { checked: false } });
+    await app.settle();
     assert.equal(app.find(app.render(), (node) => node.props.role === 'status').props.children, 'Save failed');
+    assert.ok(app.find(app.render(), (node) => node.props?.onClick?.name === 'retrySave'));
   });
 }
 
@@ -283,7 +287,7 @@ test('a message shortcut is recorded from the next key press, cleared with Backs
   app.loads[0].resolve({});
   await app.settle();
   app.release();
-  const shortcut = () => app.find(app.render(), (node) => node.props?.['aria-label'] === 'Next prompt or response shortcut');
+  const shortcut = () => app.find(app.render(), (node) => node.props?.['aria-label'] === 'Next prompt shortcut');
   const press = (values) => shortcut().props.onKeyDown({ key: '', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault() {}, stopPropagation() {}, ...values });
   assert.equal(shortcut().props.children, '⌘ ↓');
   press({ key: 'j', altKey: true });

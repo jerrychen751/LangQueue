@@ -23,7 +23,6 @@ export default function Settings({ onBack }: SettingsProps) {
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const settingsRef = useRef<AppSettings>({});
   const loadedRef = useRef(false);
   const mountedRef = useRef(true);
@@ -90,7 +89,6 @@ export default function Settings({ onBack }: SettingsProps) {
   // Save each settings change after hydration.
   function persistSettings(next: AppSettings): Promise<boolean> {
     const generation = ++saveGeneration.current;
-    setSaving(true);
     setStatus('Saving');
     const pending = (async () => {
       let ok = false;
@@ -102,7 +100,6 @@ export default function Settings({ onBack }: SettingsProps) {
       }
       if (mountedRef.current && generation === saveGeneration.current) {
         setStatus(ok ? 'Saved' : 'Save failed');
-        setSaving(false);
       }
       return ok;
     })();
@@ -120,7 +117,8 @@ export default function Settings({ onBack }: SettingsProps) {
     void persistSettings(next);
   }
 
-  async function saveAll() {
+  // Every change saves itself, so the only save the user starts is a second try after one failed
+  async function retrySave() {
     if (!loadedRef.current) {
       return;
     }
@@ -251,6 +249,9 @@ export default function Settings({ onBack }: SettingsProps) {
               {status}
             </div>
           ) : null}
+          {status === 'Save failed' ? (
+            <button className="compact-button whitespace-nowrap" onClick={retrySave}>Try again</button>
+          ) : null}
         </div>
       </header>
 
@@ -297,9 +298,9 @@ export default function Settings({ onBack }: SettingsProps) {
           </section>
 
           <section className="settings-panel">
-            <div className="settings-heading">Jump between messages</div>
+            <div className="settings-heading">Jump between prompts</div>
             <div className="divide-y divide-[#d9dfe1]">
-              {([['previousMessage', 'Previous prompt or response'], ['nextMessage', 'Next prompt or response']] as const).map(([name, label]) => (
+              {([['previousMessage', 'Previous prompt'], ['nextMessage', 'Next prompt']] as const).map(([name, label]) => (
                 <div key={name} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="font-medium">{label}</div>
                   <button
@@ -409,15 +410,6 @@ export default function Settings({ onBack }: SettingsProps) {
           </section>
         </main>
 
-        <footer className="popup-footer">
-          <button
-            className="primary-button w-full"
-            onClick={saveAll}
-            disabled={!loaded || saving}
-          >
-            {loading ? 'Loading…' : saving ? 'Saving…' : 'Save'}
-          </button>
-        </footer>
       </fieldset>
     </div>
   );

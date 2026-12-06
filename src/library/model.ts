@@ -88,7 +88,7 @@ export interface AppShortcutsConfig {
   openLibrary?: string;
   focusSearch?: string;
   createPrompt?: string;
-  /** Key combinations such as `Meta+ArrowUp` that scroll to the previous or next prompt or response; an empty string turns one off */
+  /** Key combinations such as `Meta+ArrowUp` that scroll to the previous or next prompt; an empty string turns one off */
   previousMessage?: string;
   nextMessage?: string;
 }

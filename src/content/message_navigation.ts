@@ -1,13 +1,13 @@
 import type { Adapter } from './adapters/adapter';
 import { isVisible } from './adapters/page_dom';
 
-// Space kept above a message so a site's top bar does not cover its first line
+// Space kept above a prompt so a site's top bar does not cover its first line
 const TOP_GAP = 72;
-// A message this close to the reading line counts as the one on screen, since scrolling rarely lands on a whole pixel
+// A prompt this close to the reading line counts as the one on screen, since scrolling rarely lands on a whole pixel
 const TOLERANCE = 8;
 
-/** Picks the index of the message to jump to from each message's distance below the reading line, in page order. */
-export function pickMessageIndex(offsets: number[], direction: 'previous' | 'next'): number {
+/** Picks the index of the prompt to jump to from each prompt's distance below the reading line, in page order. */
+export function pickPromptIndex(offsets: number[], direction: 'previous' | 'next'): number {
   if (direction === 'next') {
     return offsets.findIndex(offset => offset > TOLERANCE);
   }
@@ -53,9 +53,9 @@ export function whenJumpSettles(): Promise<void> {
   return lastJump;
 }
 
-/** Scrolls the chat to the prompt or response before or after the one at the top of the screen. Returns false when the page has no messages. */
+/** Scrolls the chat to the nearest prompt above or below the top of the screen, passing over the responses between. Returns false when the page has no prompts. */
 export function jumpToMessage(adapter: Adapter, direction: 'previous' | 'next'): boolean {
-  const first = adapter.getMessageElements().find(isVisible);
+  const first = adapter.getPromptElements().find(isVisible);
   if (!first) {
     return false;
   }
@@ -65,11 +65,11 @@ export function jumpToMessage(adapter: Adapter, direction: 'previous' | 'next'):
   const line = (isPage ? 0 : scroller.getBoundingClientRect().top) + TOP_GAP;
   const underway = heading && heading.scroller === scroller && Date.now() - heading.at < 1000 && Math.abs(scroller.scrollTop - heading.top) > 2;
   const start = underway ? heading!.top : scroller.scrollTop;
-  // Offsets are measured from where the jump began, so a message that scrolls past the line while the search pages onward still counts
+  // Offsets are measured from where the jump began, so a prompt that scrolls past the line while the search pages onward still counts
   function findTarget() {
-    const messages = adapter.getMessageElements().filter(isVisible);
+    const messages = adapter.getPromptElements().filter(isVisible);
     const offsets = messages.map(message => message.getBoundingClientRect().top - line + scroller.scrollTop - start);
-    const index = pickMessageIndex(offsets, direction);
+    const index = pickPromptIndex(offsets, direction);
     return { messages, top: index >= 0 ? start + offsets[index] : null };
   }
   const end = () => (direction === 'next' ? scroller.scrollHeight : 0);

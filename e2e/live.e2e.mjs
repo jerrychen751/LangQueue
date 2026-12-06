@@ -128,7 +128,7 @@ for (const site of SITES) {
       await settled();
     });
 
-    test('the jump shortcut scrolls to the previous prompt or response', { timeout: 60000 }, async (t) => {
+    test('the jump shortcut scrolls straight to the previous prompt', { timeout: 60000 }, async (t) => {
       if (!requireSite(t)) {
         return;
       }

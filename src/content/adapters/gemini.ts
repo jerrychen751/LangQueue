@@ -68,8 +68,8 @@ class GeminiAdapter extends Adapter {
     return !!stop;
   }
 
-  getMessageElements(): Element[] {
-    return Array.from(document.querySelectorAll('user-query, model-response'));
+  getPromptElements(): Element[] {
+    return Array.from(document.querySelectorAll('user-query'));
   }
 
   getSendButton(input?: HTMLTextAreaElement | null): HTMLButtonElement | null {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { comboFromEvent, formatCombo, getDefaultMessageShortcuts, matchesCombo } from '../src/library/key_combo.ts';
-import { jumpToMessage, pickMessageIndex, whenJumpSettles } from '../src/content/message_navigation.ts';
+import { jumpToMessage, pickPromptIndex, whenJumpSettles } from '../src/content/message_navigation.ts';
 
 function key(key, modifiers = {}) {
   return { key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...modifiers };
@@ -41,13 +41,13 @@ test('a shortcut is shown with symbols on a Mac and words elsewhere', () => {
   assert.equal(formatCombo('', true), 'Off');
 });
 
-test('next picks the first message below the reading line and previous the last one above it', () => {
+test('next picks the first prompt below the reading line and previous the last one above it', () => {
   const offsets = [-900, -300, 0, 400, 1200];
-  assert.equal(pickMessageIndex(offsets, 'next'), 3);
-  assert.equal(pickMessageIndex(offsets, 'previous'), 1);
-  assert.equal(pickMessageIndex([-5, 6], 'next'), -1);
-  assert.equal(pickMessageIndex([-5, 6], 'previous'), -1);
-  assert.equal(pickMessageIndex([], 'next'), -1);
+  assert.equal(pickPromptIndex(offsets, 'next'), 3);
+  assert.equal(pickPromptIndex(offsets, 'previous'), 1);
+  assert.equal(pickPromptIndex([-5, 6], 'next'), -1);
+  assert.equal(pickPromptIndex([-5, 6], 'previous'), -1);
+  assert.equal(pickPromptIndex([], 'next'), -1);
 });
 
 function createChat(tops, scrollTop) {
@@ -68,7 +68,7 @@ function createChat(tops, scrollTop) {
   const messages = tops.map(top => ({ offsetParent: {}, parentElement: scroller, getBoundingClientRect: () => ({ top: top - scroller.scrollTop }) }));
   globalThis.document = { body: {}, documentElement: {}, scrollingElement: {} };
   globalThis.getComputedStyle = () => ({ overflowY: 'auto' });
-  return { scroller, adapter: { getMessageElements: () => messages } };
+  return { scroller, adapter: { getPromptElements: () => messages } };
 }
 
 test('a jump puts the chosen message just below the top of the chat', () => {
@@ -129,10 +129,10 @@ test('a jump past the last message goes to the end of the chat and one before th
 test('a jump pages onward until a site that drops distant messages shows the next one', async context => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const { scroller, adapter } = createChat([100, 600], 528);
-  const shown = adapter.getMessageElements();
+  const shown = adapter.getPromptElements();
   const later = { offsetParent: {}, parentElement: scroller, getBoundingClientRect: () => ({ top: 3000 - scroller.scrollTop }) };
   // The first message leaves the page and a later one enters it once the chat has scrolled a screen down
-  adapter.getMessageElements = () => (scroller.scrollTop > 1000 ? [shown[1], later] : shown);
+  adapter.getPromptElements = () => (scroller.scrollTop > 1000 ? [shown[1], later] : shown);
   jumpToMessage(adapter, 'next');
   assert.equal(scroller.scrollTop, 1256);
   context.mock.timers.tick(60);
@@ -156,4 +156,20 @@ test('a page without messages leaves the keys alone', () => {
   const { scroller, adapter } = createChat([], 0);
   assert.equal(jumpToMessage(adapter, 'next'), false);
   assert.equal(scroller.scrolls.length, 0);
+});
+
+test('from the bottom of the latest response, previous goes to the prompt that response answers', () => {
+  // Prompts at 100, 1500 and 3000, with the chat scrolled to its end, far below the last prompt
+  const { scroller, adapter } = createChat([100, 1500, 3000], 5000);
+  jumpToMessage(adapter, 'previous');
+  assert.equal(scroller.scrollTop, 2928);
+  jumpToMessage(adapter, 'previous');
+  assert.equal(scroller.scrollTop, 1428);
+});
+
+test('a prompt hidden under the top bar counts as above, so previous brings it into view', () => {
+  // The prompt at 1500 sits 40 px below the top edge, above the reading line at 72
+  const { scroller, adapter } = createChat([100, 1500, 3000], 1460);
+  jumpToMessage(adapter, 'previous');
+  assert.equal(scroller.scrollTop, 1428);
 });
